@@ -1,5 +1,6 @@
 
 String[] labels = {"Brick Braker Game", "Pong game", "Reader", "Subway Surfer"};
+PImage[] icons = new PImage[4]; // Holds one image per box
 int selected = 0;
 
 final int w1 = 0;
@@ -24,6 +25,10 @@ void setup() {
   size(1500, 850);
   setupSerial();
   
+  icons[0] = loadImage("brick.png");
+  icons[1] = loadImage("pong.png");
+  icons[2] = loadImage("reader.png");
+  icons[3] = loadImage("subway.png");  
 }
 
 void draw() {
@@ -62,6 +67,12 @@ void draw() {
       
       fill(255);
       rect(x, y, boxW, boxH, 10);
+      
+      // Draw image inside the rectangle with 10px padding
+      if (icons[i] != null) {
+        image(icons[i], x + 10, y + 10, boxW - 20, boxH - 20);
+      }
+      
       fill(0);
       text(labels[i], x + boxW / 2, y + boxH + 20);
     }

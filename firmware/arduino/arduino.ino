@@ -91,7 +91,8 @@ void loop() {
     bool touched = chipSaysTouched || dropped;
 
     if (touched && !wasTouched[s]) {
-      s_data += String(s) + ", ";
+      s_data += String(s);
+      break;
     }
     wasTouched[s] = touched;
   }
