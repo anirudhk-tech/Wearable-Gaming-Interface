@@ -13,9 +13,9 @@ float pongSpeedX = 5;
 float pongSpeedY = 3;
 
 // Pong Game state
-int player1Score = 0;
-int player2Score = 0;
-int winningScore = 5;
+int player1score = 0;
+int player2score = 0;
+int winningscore = 5;
 boolean pongGameOver = false;
 
 int player1Direction = NEUTRAL;
@@ -38,7 +38,7 @@ void drawPong() {
   }
   
   player1Direction = currentDirection;
-  player2Direction = currentDirection;
+  player2Direction = currentDirection_2;
   
   // 1. Update Player 1 Paddle (Left)
   if (player1Direction == UP) {
@@ -50,9 +50,9 @@ void drawPong() {
 
   // 2. Update Player 2 Paddle (Right)
   if (player2Direction == UP) {
-    player2Y -= player1Speed;
+    player2Y -= player2Speed;
   } else if (player2Direction == DOWN) {
-    player2Y += player1Speed;
+    player2Y += player2Speed;
   }
   player2Y = constrain(player2Y, 0, height - pongPaddleH);
 
@@ -102,26 +102,26 @@ void drawPong() {
 
   // 5. Scoring (Left & Right goals)
   if (pongBallX < 0) {
-    player2Score++;
+    player2score++;
     checkPongWin();
     resetPongBall(1); // Serve toward Player 2
   } else if (pongBallX > width) {
-    player1Score++;
+    player1score++;
     checkPongWin();
     resetPongBall(-1); // Serve toward Player 1
   }
 
-  // 6. Scores
+  // 6. scores
   fill(255);
   textSize(32);
   textAlign(CENTER, TOP);
-  text(player1Score, width * 0.25, 20);
-  text(player2Score, width * 0.75, 20);
+  text(player1score, width * 0.25, 20);
+  text(player2score, width * 0.75, 20);
 
 }
 
 void checkPongWin() {
-  if (player1Score >= winningScore || player2Score >= winningScore) {
+  if (player1score >= winningscore || player2score >= winningscore) {
     pongGameOver = true;
   }
 }
@@ -134,8 +134,8 @@ void resetPongBall(int dirX) {
 }
 
 void resetPongGame() {
-  player1Score = 0;
-  player2Score = 0;
+  player1score = 0;
+  player2score = 0;
   pongGameOver = false;
   player1Y = (height - pongPaddleH) / 2;
   player2Y = (height - pongPaddleH) / 2;
@@ -146,7 +146,30 @@ void drawPongEndScreen() {
   fill(255);
   textAlign(CENTER, CENTER);
   textSize(32);
-  text(player1Score >= winningScore ? "Player 1 WINS!" : "Player 2 WINS!", width / 2, height / 2 - 20);
+  text(player1score >= winningscore ? "Player 1 WINS!" : "Player 2 WINS!", width / 2, height / 2 - 20);
   textSize(18);
-  text("P1: " + player1Score + " - P2: " + player2Score, width / 2, height / 2 + 25);
+  text("P1: " + player1score + " - P2: " + player2score, width / 2, height / 2 + 25);
+}
+
+void pad0P(){
+  if(pongBallSize < 25){
+    pongBallSize += 1;
+  }
+}
+
+void pad1P(){
+  if(pongBallSize > 5){
+    pongBallSize -= 1;
+  }
+}
+
+void pad2P(){
+  if(player1Speed < 15) player1Speed += 1;
+  if(player2Speed < 15) player2Speed += 1;
+}
+
+void pad3P(){
+  if(player1Speed > 5) player1Speed -= 1;
+  if(player2Speed > 5) player2Speed -= 1;
+
 }

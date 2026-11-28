@@ -12,11 +12,19 @@ final int TOTAL_SAMPLES = 25;
 int sumY = 0, sumZ = 0;
 int baseY = 0, baseZ = 0;
 
+boolean calibrated_2 = false;
+int sampleCount_2 = 0;
+int sumY_2 = 0, sumZ_2 = 0;
+int baseY_2 = 0, baseZ_2 = 0;
+
 // Sensitivity threshold (raw MPU units; ~16384 = 90 degrees)
 final float THRESHOLD = 2500;
 
 int currentDirection = NEUTRAL;
 float diffY = 0, diffZ = 0;
+
+int currentDirection_2 = NEUTRAL;
+float diffY_2 = 0, diffZ_2 = 0;
 
 
 

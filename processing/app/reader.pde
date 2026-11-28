@@ -1,4 +1,3 @@
-// Book Reader settings
 ArrayList<String> readerPages = new ArrayList<String>();
 int currentPage = 0;
 String bookTitle = "My Book";
@@ -6,13 +5,12 @@ float readerFontSize = 18, maxSize = 30, minSize = 12;
 
 // Cooldown timer so one tilt only flips one page at a time
 int lastFlipTime = 0;
-int flipCooldown = 1000; // milliseconds between actions
+int flipCooldown = 1000;
 
 int charsPerPage = 1500;
 String fullText;
 
 void setupReader() {
-  // Place a "book.txt" file inside your sketch's "data" folder
   String[] lines = loadStrings("book.txt");
   
   // Fallback sample text if book.txt isn't added yet
@@ -39,7 +37,8 @@ void drawReader() {
     } else if (currentDirection == LEFT && currentPage > 0) {
       currentPage--;
       lastFlipTime = millis();
-    } else if (currentDirection == UP && readerFontSize < maxSize) {
+    } 
+    /*else if (currentDirection == UP && readerFontSize < maxSize) {
     //} else if (currentDirection == UP && readerFontSize < maxSize) { // pressed c0
       readerFontSize += 2;
       charsPerPage = int(1500 * (18.0 / readerFontSize));
@@ -52,6 +51,7 @@ void drawReader() {
       paginateBook(fullText, charsPerPage);
       lastFlipTime = millis();
     }
+    */
   }
 
   // 2. Draw Page Card & Margins
@@ -66,11 +66,11 @@ void drawReader() {
 
   // 3. Draw Header (Book Title & Font Size)
   fill(120);
-  textSize(14);
+  textSize(20);
   textAlign(LEFT, BOTTOM);
-  text(bookTitle, marginX, marginY - 28);
+  text(bookTitle, marginX + 20, marginY - 28);
   textAlign(RIGHT, BOTTOM);
-  text("Text Size: " + int(readerFontSize) + "pt\n" + " chars: " + charsPerPage, width - marginX, marginY - 28);
+  text("Text Size: " + int(readerFontSize) + "pt\n" + " chars: " + charsPerPage, width - marginX - 100, marginY - 28);
 
   // 4. Draw Current Page Text (Processing auto-wraps inside boxW, boxH)
   fill(30);
@@ -83,7 +83,7 @@ void drawReader() {
 
   // 5. Draw Footer (Page Counter & Tilt Hints)
   fill(120);
-  textSize(14);
+  textSize(20);
   textAlign(CENTER, TOP);
   text("Page " + (currentPage + 1) + " of " + readerPages.size(), width / 2, height - marginY + 28);
 
@@ -107,4 +107,29 @@ void paginateBook(String text, int charsPerPage) {
     readerPages.add(trim(text.substring(start, end)));
     start = end;
   }
+}
+
+void pad0R(){
+  if (readerFontSize < maxSize) {
+    readerFontSize += 2;
+    charsPerPage = int(1500 * (18.0 / readerFontSize));
+    paginateBook(fullText, charsPerPage);
+  }
+
+}
+
+void pad1R(){
+  if (readerFontSize > minSize) {
+    readerFontSize -= 2;
+    charsPerPage = int(1500 * (18.0 / readerFontSize));
+    paginateBook(fullText, charsPerPage);
+  }
+}
+
+void pad2R(){
+
+}
+
+void pad3R(){
+
 }

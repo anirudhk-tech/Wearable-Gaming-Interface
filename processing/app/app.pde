@@ -1,5 +1,5 @@
 
-String[] labels = {"Brick Braker Game", "Pong game", "Reader", "Catcher"};
+String[] labels = {"Brick Braker Game", "Pong game", "Reader", "Subway Surfer"};
 int selected = 0;
 
 final int w1 = 0;
@@ -63,7 +63,7 @@ void draw() {
       fill(255);
       rect(x, y, boxW, boxH, 10);
       fill(0);
-      text(labels[i], x + boxW / 2, y + boxH / 2);
+      text(labels[i], x + boxW / 2, y + boxH + 20);
     }
     
     // --------------------------------------------------------------------------------------------
@@ -91,15 +91,15 @@ void draw() {
     }
     
     //println("home: fsr: " + fsr);
-    if(fsr <= 150) fsrLock = false;
-    if(fsr > 150 && !fsrLock){
+    if(fsr <= 100) fsrLock = false;
+    if(fsr > 100 && !fsrLock){
       activeWindow = selected+1;
       fsrLock = true;
       fsrHeld = 0;
       if(activeWindow == 1) setupBB();
       if(activeWindow == 2) setupPong();
       if(activeWindow == 3) setupReader();
-      if(activeWindow == 4) catchStart();
+      if(activeWindow == 4) setupSS();
     }
     
   }else if(activeWindow == 1){ // Brick Braker Game
@@ -118,42 +118,13 @@ void draw() {
     
     background(255);
     drawReader();
-    //backToHome();
+    backToHome();
     
-  }else if(activeWindow == 4){ // Catcher
+  }else if(activeWindow == 4){ // Subway Surfer
     
     background(255);
-    
-    fill(0);
-    textAlign(LEFT, TOP);
-    textSize(32);
-    text("Catch", 120, 30);
-    stroke(0);
-    strokeWeight(2);
-    line(40, 70, 210, 70);
-
-    catchControls();
-    fill(255);
-    stroke(0);
-    strokeWeight(2);
-    rect(mx, my, mw, mh);
-    pushMatrix();
-    translate(mx, my);
-    textAlign(LEFT, BASELINE);
-    catchDraw();
-    popMatrix();
-    textAlign(CENTER, CENTER);
-    textSize(16);
-    fill(180);
-    text("Tilt left / right to move  |  hold squeeze to exit", width / 2, my + mh + 30);background(255);
-    
-    fill(0);
-    textAlign(LEFT, TOP);
-    textSize(32);
-    text("Paint", 120, 30);
-    stroke(0);
-    strokeWeight(2);
-    line(40, 70, 210, 70);
+    drawSS();
+    backToHome();
     
   }
 }
@@ -175,35 +146,22 @@ void keyPressed() {
   if (key == 'c' || key == 'C') {
     calibrated = false;
     sampleCount = 0;
+    sumSpectra = 0;
     sumY = 0;
     sumZ = 0;
     currentDirection = NEUTRAL;
+    
+    calibrated_2 = false;
+    sampleCount_2 = 0;
+    sumSpectra_2 = 0;
+    sumY_2 = 0;
+    sumZ_2 = 0;
+    currentDirection_2 = NEUTRAL;
   }
 }
 
 void backToHome(){
-  if(spectra > baseSpectra + 20 || spectra < baseSpectra - 20){
+  if((spectra > baseSpectra + 20 || spectra < baseSpectra - 20) && fsr > 100){
     activeWindow = 0;
-  }
-}
-
-/**/
-// head direction -> catch moves; hold FSR to go home
-void catchControls() {
-  if (fsr <= 200) { fsrLock = false; fsrHeld = 0; }
-  else if (!fsrLock) {
-    if (fsrHeld == 0) fsrHeld = millis();
-    if (millis() - fsrHeld > EXIT_HOLD_MS) { activeWindow = 0; fsrLock = true; fsrHeld = 0; return; }
-  }
-  if (!calibrated) return;
-  char k = 0;
-  if (currentDirection == RIGHT) k = 'd';
-  else if (currentDirection == LEFT) k = 'a';
-  else if (currentDirection == UP || currentDirection == DOWN) k = 'x'; // restart only
-  if (k == 0) { lastDirSent = NEUTRAL; return; }
-  if (currentDirection != lastDirSent || millis() - lastCtl > 180) {
-    lastDirSent = currentDirection;
-    lastCtl = millis();
-    catchKey(k);
   }
 }

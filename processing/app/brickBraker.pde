@@ -124,13 +124,13 @@ void drawBB() {
     gameWon = true;
   }
 
-  // 4. HUD (Score & Lives)
+  // 4. HUD (score & Lives)
   fill(255);
-  textSize(16);
+  textSize(25);
   textAlign(LEFT, TOP);
-  text("Score: " + score, 15, 15);
+  text("score: " + score, 55, 15);
   textAlign(RIGHT, TOP);
-  text("Lives: " + lives, width - 15, 15);
+  text("Lives: " + lives, width - 125, 15);
 }
 
 void resetBall() {
@@ -160,6 +160,27 @@ void drawEndScreen() {
   textAlign(CENTER, CENTER);
   textSize(32);
   text(gameWon ? "YOU WIN!" : "GAME OVER", width / 2, height / 2 - 20);
-  textSize(18);
-  text("Final Score: " + score + "\nClick anywhere to restart", width / 2, height / 2 + 30);
+  textSize(20);
+  text("Final score: " + score + "\n", width / 2, height / 2 + 30);
+}
+
+void pad0BB(){
+  if(paddleW < 200){
+    paddleW += 10;
+  }
+}
+
+void pad1BB(){
+  if(paddleW > 50){
+    paddleW -= 10;
+  }
+
+}
+
+void pad2BB(){
+
+}
+
+void pad3BB(){
+
 }

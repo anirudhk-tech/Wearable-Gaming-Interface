@@ -1,0 +1,434 @@
+/*
+ * ============================================================
+ *  SUBWAY SURFERS  -  a 2-lane Subway-Surfers-style game
+ * ------------------------------------------------------------
+ *  Switch lanes, JUMP over low hurdles, DUCK under high bars.
+ *
+ *  Obstacle types:
+ *    RED block  -> full lane block: switch to the other lane
+ *    YELLOW bar -> low hurdle: JUMP over it
+ *    PURPLE bar -> high bar:  DUCK under it
+ *
+ *  SCREENS:  Main Menu  ->  Play  ->  Game Over ;  High scoreSS list
+ *  High scoreSS are saved to  data/highscoreSS.txt  and persist.
+ *
+ *  CONTROLS:
+ *    Menu:   UP/DOWN move selection, SPACE/ENTER choose
+ *    Game:   LEFT/RIGHT (A/D) lane, UP/W jump, DOWN/S duck
+ *    Any:    ESC-like back via menu option
+ *    Sensors (USE_SERIAL = true): LEFT/RIGHT/UP/DOWN/START
+ * ============================================================
+ */
+
+// ---------- Raw-sensor -> command tuning ----------
+// Flip DEBUG_SENSORS to true to print parsed values in the console so you
+// can dial in the thresholds below for your own board and head mounting.
+boolean DEBUG_SENSORS = false;
+
+// FSR clench -> HOVER (hoverboard). Raw analog range depends on the board
+// (0-1023 on Uno/Nano, 0-4095 on ESP32). Watch DEBUG output: pick a value
+// above your resting reading but below a firm clench.
+int FSR_THRESH = 600;
+
+// Accelerometer tilt. Raw MPU6050 counts (~16384 = 1g). We grab a baseline
+// from the first sample (keep your head level at startup), then measure how
+// far each axis has moved from it.
+int     TILT_THRESH = 7000;   // how far to tilt before it registers
+boolean accelReady  = false;
+int     ax0 = 0, ay0 = 0;     // captured baseline
+
+// Capacitive pads -> menu control. These are the electrode numbers (0-3).
+final int PAD_START = 0;       // pad 0 -> START / select / resume
+final int PAD_PAUSE = 1;       // pad 1 -> PAUSE / back
+
+// ---------- Screens ----------
+final int MENU = 0, PLAY = 1, OVER = 2, scoreSS = 3;
+int state = MENU;
+
+// menu
+String[] menuItems = { "Play", "High scoreSS" };
+int menuSel = 0;
+
+// ---------- Player ----------
+int   playerLane = 0;
+float playerX, laneLeftX, laneRightX, groundY;
+
+final int RUN = 0, JUMP = 1, DUCK = 2;
+int   action = RUN;
+float actionTimer = 0;
+final float JUMP_FRAMES = 36, DUCK_FRAMES = 30;
+
+// Hoverboard (FSR clench): brief invincibility that passes any obstacle.
+float hoverTimer = 0;
+final float HOVER_FRAMES = 150;   // ~2.5s of safe flight
+
+// Pause (MPR121 touch): PAUSE toggles play; START resumes / selects.
+boolean paused = false;
+
+// ---------- Obstacles ----------
+ArrayList<Obstacle> obstacles = new ArrayList<Obstacle>();
+float spawnTimer = 0, spawnGap = 70, speed = 6;
+int   scoreSS = 0;
+final int BLOCK = 0, HURDLE = 1, HIGHBAR = 2;
+
+// ---------- High scoreSS ----------
+IntList highscoreSS = new IntList();
+final int MAX_scoreSS = 5;
+final String scoreSS_FILE = "highscoreSS.txt";
+
+void setupSS() {
+  size(400, 640);
+  surface.setTitle("Subway Surfers");
+  laneLeftX  = width * 0.30;
+  laneRightX = width * 0.70;
+  groundY    = height - 110;
+  playerX    = laneLeftX;
+  textAlign(CENTER, CENTER);
+
+  loadscoreSS();
+}
+
+void drawSS() {
+  background(30, 34, 48);
+
+  if (state == MENU)   { drawMenu();   return; }
+  if (state == scoreSS) { drawscoreSS(); return; }
+
+  // PLAY / OVER share the game scene
+  drawRoad();
+  if (state == PLAY && !paused) updateGame();
+  drawObstacles();
+  drawPlayer();
+  drawHud();
+  if (state == PLAY && paused) {
+    overlay("PAUSED", "scoreSS: " + scoreSS,
+            "TOUCH start pad to resume");
+  }
+  if (state == OVER) {
+    overlay("GAME OVER", "scoreSS: " + scoreSS + "   Best: " + bestscoreSS(),
+            "TOUCH start pad = play again   pause pad = menu");
+  }
+}
+
+// ---------- Screens: MENU ----------
+void drawMenu() {
+  fill(80, 200, 255);
+  textSize(38);
+  text("SUBWAY SURFERS", width/2, 120);
+  fill(170);
+  textSize(14);
+  text("2-lane endless runner", width/2, 160);
+
+  for (int i = 0; i < menuItems.length; i++) {
+    boolean sel = (i == menuSel);
+    fill(sel ? color(255) : color(140));
+    textSize(sel ? 30 : 24);
+    text((sel ? "> " : "") + menuItems[i] + (sel ? " <" : ""),
+         width/2, 280 + i * 60);
+  }
+
+  fill(130);
+  textSize(13);
+  text("Tilt head BACK/FWD to choose,  TOUCH pad to select", width/2, height - 110);
+  text("In game:  tilt L/R = lane   back = jump   nod = duck", width/2, height - 86);
+  text("clench (FSR) = hoverboard   touch pad = pause/start", width/2, height - 62);
+}
+
+// ---------- Screens: HIGH scoreSS ----------
+void drawscoreSS() {
+  fill(255, 210, 70);
+  textSize(36);
+  text("HIGH scoreSS", width/2, 110);
+
+  if (highscoreSS.size() == 0) {
+    fill(160); textSize(18);
+    text("No scoreSS yet - go play!", width/2, 300);
+  } else {
+    for (int i = 0; i < highscoreSS.size(); i++) {
+      fill(i == 0 ? color(255, 215, 80) : color(230));
+      textSize(26);
+      text((i + 1) + ".     " + highscoreSS.get(i), width/2, 190 + i * 50);
+    }
+  }
+  fill(130);
+  textSize(14);
+  text("TOUCH start pad = back to menu", width/2, height - 70);
+}
+
+// ---------- Game drawing ----------
+void drawRoad() {
+  stroke(70, 76, 96);
+  strokeWeight(4);
+  float midX = width/2;
+  for (int y = (frameCount*int(max(speed,2)))%40 - 40; y < height; y += 40)
+    line(midX, y, midX, y + 20);
+  noStroke();
+}
+
+void drawPlayer() {
+  float targetX = (playerLane == 0) ? laneLeftX : laneRightX;
+  playerX += (targetX - playerX) * 0.35;
+
+  float yOff = 0, h = 60;
+  if (action == JUMP) {
+    float t = 1 - (actionTimer / JUMP_FRAMES);
+    yOff = -sin(t * PI) * 90;
+  } else if (action == DUCK) {
+    h = 34;
+  }
+  float py = groundY + yOff;
+  if (hoverTimer > 0) {   // hoverboard glow
+    noStroke();
+    fill(120, 230, 255, 70);
+    ellipse(playerX, py + 8, 80 + 6*sin(frameCount*0.4), 30);
+  }
+  fill(80, 200, 255);
+  rectMode(CENTER);
+  rect(playerX, py - (h-60)/2, 46, h, 10);
+  fill(20, 40, 60);
+  ellipse(playerX - 10, py - 10 - (h-60)/2, 8, 8);
+  ellipse(playerX + 10, py - 10 - (h-60)/2, 8, 8);
+  rectMode(CORNER);
+}
+
+void drawObstacles() { for (Obstacle o : obstacles) o.draw(); }
+
+void drawHud() {
+  fill(255);
+  textSize(22);
+  textAlign(LEFT, TOP);
+  text("scoreSS: " + scoreSS, 14, 12);
+  textAlign(RIGHT, TOP);
+  text("Best: " + bestscoreSS(), width - 14, 12);
+  textAlign(CENTER, CENTER);
+}
+
+void overlay(String title, String sub, String hint) {
+  fill(0, 160);
+  rect(0, 0, width, height);
+  fill(255);
+  textSize(34); text(title, width/2, height/2 - 50);
+  textSize(20); text(sub,   width/2, height/2 + 4);
+  fill(180);
+  textSize(15); text(hint,  width/2, height/2 + 44);
+}
+
+// ---------- Logic ----------
+void updateGame() {
+  if (action != RUN) {
+    actionTimer--;
+    if (actionTimer <= 0) action = RUN;
+  }
+  if (hoverTimer > 0) hoverTimer--;
+  speed    = 6 + scoreSS * 0.08;
+  spawnGap = max(28, 70 - scoreSS * 0.6);
+
+  spawnTimer++;
+  if (spawnTimer >= spawnGap) {
+    spawnTimer = 0;
+    int lane = (random(1) < 0.5) ? 0 : 1;
+    float r = random(1);
+    int kind = (r < 0.5) ? BLOCK : (r < 0.75 ? HURDLE : HIGHBAR);
+    obstacles.add(new Obstacle(lane, kind));
+  }
+
+  for (int i = obstacles.size() - 1; i >= 0; i--) {
+    Obstacle o = obstacles.get(i);
+    o.y += speed;
+    if (o.lane == playerLane && abs(o.y - groundY) < 48) {
+      boolean safe = false;
+      if (hoverTimer > 0)                      safe = true;   // hoverboard
+      if (o.kind == HURDLE  && action == JUMP) safe = true;
+      if (o.kind == HIGHBAR && action == DUCK) safe = true;
+      if (!safe) { gameOver(); return; }
+    }
+    if (o.y > height + 40) { obstacles.remove(i); scoreSS++; }
+  }
+}
+
+void gameOver() {
+  submitscoreSS(scoreSS);
+  state = OVER;
+}
+
+void startGame() {
+  obstacles.clear();
+  scoreSS = 0; speed = 6; spawnGap = 70; spawnTimer = 0;
+  playerLane = 0; action = RUN; actionTimer = 0;
+  hoverTimer = 0; paused = false;
+  state = PLAY;
+}
+
+// ---------- Actions ----------
+void moveLeft()  { playerLane = 0; }
+void moveRight() { playerLane = 1; }
+void doJump() { if (action == RUN) { action = JUMP; actionTimer = JUMP_FRAMES; } }
+void doDuck() { if (action == RUN) { action = DUCK; actionTimer = DUCK_FRAMES; } }
+void doHover() { hoverTimer = HOVER_FRAMES; }
+void togglePause() { if (state == PLAY) paused = !paused; }
+
+// ---------- High scoreSS storage ----------
+int bestscoreSS() { return highscoreSS.size() > 0 ? highscoreSS.get(0) : 0; }
+
+void submitscoreSS(int s) {
+  highscoreSS.append(s);
+  highscoreSS.sortReverse();
+  while (highscoreSS.size() > MAX_scoreSS) highscoreSS.remove(highscoreSS.size() - 1);
+  savescoreSS();
+}
+
+void loadscoreSS() {
+  highscoreSS.clear();
+  String[] lines = loadStrings(scoreSS_FILE);   // null if file missing
+  if (lines != null) {
+    for (String ln : lines) {
+      ln = ln.trim();
+      if (ln.length() == 0) continue;
+      try { highscoreSS.append(Integer.parseInt(ln)); } catch (Exception e) {}
+    }
+    highscoreSS.sortReverse();
+  }
+}
+
+void savescoreSS() {
+  String[] out = new String[highscoreSS.size()];
+  for (int i = 0; i < highscoreSS.size(); i++) out[i] = str(highscoreSS.get(i));
+  saveStrings(dataPath(scoreSS_FILE), out);
+}
+
+// ---------- Input (shared menu + game) ----------
+void command(String cmd) {
+  cmd = cmd.trim();
+  if (state == MENU) {
+    if (cmd.equals("UP"))   menuSel = (menuSel + menuItems.length - 1) % menuItems.length;
+    if (cmd.equals("DOWN")) menuSel = (menuSel + 1) % menuItems.length;
+    if (cmd.equals("START")) chooseMenu();
+    return;
+  }
+  if (state == scoreSS) {
+    if (cmd.equals("START")) state = MENU;
+    return;
+  }
+  if (state == OVER) {
+    if (cmd.equals("START") || cmd.equals("UP")) startGame();
+    if (cmd.equals("PAUSE")) state = MENU;          // pause pad -> back to menu
+    return;
+  }
+  // PLAY
+  if (cmd.equals("PAUSE")) { togglePause(); return; }
+  if (cmd.equals("START")) { paused = false; return; }   // resume
+  if (paused) return;                                     // ignore moves while paused
+  switch (cmd) {
+    case "LEFT":  moveLeft();  break;
+    case "RIGHT": moveRight(); break;
+    case "UP":    doJump();    break;
+    case "DOWN":  doDuck();    break;
+    case "HOVER": doHover();   break;
+  }
+}
+
+void chooseMenu() {
+  if (menuSel == 0) startGame();
+  else state = scoreSS;
+}
+/*
+void keyPressed() {
+  if (state == MENU) {
+    if (keyCode == UP   || key == 'w' || key == 'W') menuSel = (menuSel + menuItems.length - 1) % menuItems.length;
+    if (keyCode == DOWN || key == 's' || key == 'S') menuSel = (menuSel + 1) % menuItems.length;
+    if (key == ' ' || key == ENTER || key == RETURN) chooseMenu();
+    return;
+  }
+  if (state == scoreSS) {
+    if (key == ' ' || key == ENTER || key == RETURN || key == 'm' || key == 'M') state = MENU;
+    return;
+  }
+  if (state == OVER) {
+    if (key == ' ' || key == ENTER || key == RETURN) startGame();
+    if (key == 'm' || key == 'M') state = MENU;
+    return;
+  }
+  // PLAY
+  if (key == 'p' || key == 'P') { togglePause(); return; }
+  if (key == 'm' || key == 'M') { state = MENU; return; }
+  if (paused) return;
+  if (keyCode == LEFT  || key == 'a' || key == 'A') moveLeft();
+  if (keyCode == RIGHT || key == 'd' || key == 'D') moveRight();
+  if (keyCode == UP    || key == 'w' || key == 'W') doJump();
+  if (keyCode == DOWN  || key == 's' || key == 'S') doDuck();
+  if (key == 'h' || key == 'H') doHover();
+}
+*/
+// Reinterpret an unsigned 16-bit value (0..65535) as signed (-32768..32767).
+int toSigned16(int v) {
+  v = v & 0xFFFF;
+  if (v >= 32768) v -= 65536;
+  return v;
+}
+
+// Parse the firmware's raw CSV sensor stream into game commands.
+//   line layout:  FSR, [touchedPad ...], accelX, accelY, accelZ
+void serialEvent(Serial p) {
+  String line = p.readStringUntil('\n');
+  if (line == null) return;
+  line = line.trim();
+  if (line.length() == 0) return;
+  // Skip the firmware's startup text ("Ready...", "MPR121 not found...")
+  if (line.indexOf(',') < 0) return;
+
+  String[] tok = split(line, ',');
+  for (int i = 0; i < tok.length; i++) tok[i] = trim(tok[i]);
+  int n = tok.length;
+  if (n < 4) return;                 // need at least FSR + 3 accel axes
+
+  int fsr = int(tok[0]);                       // first field
+  // Firmware sends accel UNSIGNED 16-bit (-16000 arrives as 49536), so
+  // convert back to signed before any tilt math.
+  int ax  = toSigned16(int(tok[n - 3]));       // last three fields = accel x,y,z
+  int ay  = toSigned16(int(tok[n - 2]));
+  // int az = toSigned16(int(tok[n - 1]));     // unused
+
+  // --- Capacitive pads (any fields between FSR and the accel trio) ---
+  for (int i = 1; i <= n - 4; i++) {
+    int pad = int(tok[i]);
+    if (pad == PAD_START) command("START");
+    if (pad == PAD_PAUSE) command("PAUSE");
+  }
+
+  // --- FSR clench -> hoverboard ---
+  if (fsr > FSR_THRESH) command("HOVER");
+
+  // --- Accelerometer tilt -> direction (relative to startup baseline) ---
+  if (!accelReady) { ax0 = ax; ay0 = ay; accelReady = true; }
+  int dx = ax - ax0;
+  int dy = ay - ay0;
+  if      (dx >  TILT_THRESH) command("RIGHT");
+  else if (dx < -TILT_THRESH) command("LEFT");
+  if      (dy < -TILT_THRESH) command("UP");    // tilt head back  -> jump
+  else if (dy >  TILT_THRESH) command("DOWN");  // nod head forward -> duck
+
+}
+
+// ---------- Obstacle ----------
+class Obstacle {
+  int lane, kind;
+  float x, y;
+  Obstacle(int lane, int kind) {
+    this.lane = lane;
+    this.kind = kind;
+    this.x = (lane == 0) ? laneLeftX : laneRightX;
+    this.y = -40;
+  }
+  void draw() {
+    rectMode(CENTER);
+    if (kind == BLOCK) {
+      fill(255, 90, 90);  rect(x, y, 50, 50, 8);
+      fill(120, 20, 20);  rect(x, y, 30, 30, 4);
+    } else if (kind == HURDLE) {
+      fill(240, 210, 70); rect(x, y, 56, 22, 5);
+    } else {
+      fill(180, 110, 230); rect(x, y, 56, 22, 5);
+    }
+    rectMode(CORNER);
+  }
+}
