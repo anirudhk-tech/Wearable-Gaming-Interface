@@ -15,11 +15,18 @@ float spectra_2, fsr_2, c_2, x_2, y_2, z_2;
 float sumSpectra_2, baseSpectra_2;
 
 void setupSerial() {
-    printArray(Serial.list());
+  StringList ports = new StringList(Serial.list());
+  printArray(ports);
+
+  if (ports.hasValue(PORT_NAME_1)) {
     port1 = new Serial(this, PORT_NAME_1, baudrate);
     port1.bufferUntil('\n');
-    //port2 = new Serial(this, PORT_NAME_2, baudrate);
-    //port2.bufferUntil('\n');
+  }
+
+  if (ports.hasValue(PORT_NAME_2)) {
+    port2 = new Serial(this, PORT_NAME_2, baudrate);
+    port2.bufferUntil('\n');
+  }
 }
 
 void serialEvent(Serial p) {
