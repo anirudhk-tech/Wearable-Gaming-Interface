@@ -93,7 +93,24 @@ class SnakeG extends Game {
 // ---------------------------------------------------------------- CATCH
 class CatchG extends Game {
   int padX, itemX, itemY, catchScore, lives;
-  CatchG(int p) { super(p); start(); }
+  // Copper Pads: pad 0 = faster, pad 1 = slower (one step per touch). speedAdj is added to the
+  // ball's fall speed (default 0 = original behaviour) and kept across restarts.
+  final int SPD_MIN = -2, SPD_MAX = 5;
+  int speedAdj = 0;
+  int[] padSeen = new int[4];
+  CatchG(int p) {
+    super(p);
+    for (int k = 0; k < 4; k++) padSeen[k] = sensors[p].padCount[k];   // ignore touches from before the game
+    start();
+  }
+
+  void padUpdate() {
+    int c0 = sensors[pi].padCount[0], c1 = sensors[pi].padCount[1];
+    int up = c0 - padSeen[0], down = c1 - padSeen[1];
+    padSeen[0] = c0;
+    padSeen[1] = c1;
+    speedAdj = constrain(speedAdj + up - down, SPD_MIN, SPD_MAX);
+  }
 
   void start() {
     padX = 260;
@@ -110,8 +127,9 @@ class CatchG extends Game {
   }
 
   void draw() {
+    padUpdate();
     if (lives > 0) {
-      itemY += 3 + catchScore / 5;
+      itemY += max(1, 3 + catchScore / 5 + speedAdj);
       if (itemY >= GH - 20) {
         if (itemX > padX && itemX < padX + 80) catchScore++;
         else lives--;
@@ -144,6 +162,15 @@ class CatchG extends Game {
     for (int i = 0; i < 3; i++) {
       fill(i < lives ? RED : PANEL2);
       rect(GW - 30 - i * 28, 10, 20, 20);
+    }
+    // ball-speed indicator (PAD 0 = +, PAD 1 = -)
+    fill(0, 190);
+    rect(GW - 214, 36, 208, 24);
+    pxText("SPEED", GW - 206, 42, 14, WHITE);
+    int level = speedAdj - SPD_MIN + 1;
+    for (int k = 0; k < 8; k++) {
+      fill(k < level ? RED : PANEL2);
+      rect(GW - 142 + k * 16, 42, 12, 12);
     }
     if (lives == 0) banner("GAME OVER", "tilt to restart");
   }

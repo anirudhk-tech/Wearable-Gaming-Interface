@@ -17,7 +17,7 @@ void initTheme() {
 void pxText(String s, float x, float y, int sz, color c) {
   textFont(pxFont);
   textSize(sz);
-  textAlign(LEFT, TOP);
+  textAlign(PConstants.LEFT, TOP);   // plain LEFT is shadowed by direction.pde (LEFT = 3 = CENTER)
   fill(0, 160);
   text(s, x + max(1, sz / 12), y + max(1, sz / 12));
   fill(c);

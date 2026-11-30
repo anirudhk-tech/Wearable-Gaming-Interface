@@ -2,8 +2,8 @@
 // Input is read exactly like app/ (serial.pde + direction.pde):
 //   head tilt  -> menu selection / game steering      FSR > 200 -> select; hold 1.5s -> exit
 final int W = 1400, H = 800;     // logical canvas, scaled to fill the screen
-String[] names = {"Snake", "Catch", "Flappy"};
-String[] hints = {"TILT U D L R", "TILT L / R", "TILT UP = FLAP"};
+String[] names = {"Snake", "Catch", "Flappy", "Book Reader"};
+String[] hints = {"TILT U D L R", "TILT L / R", "TILT UP = FLAP", "TILT L/R = PAGE"};
 
 int mode = 0;          // 0 = 1 player, 1 = 2 player
 int focusRow = 1;      // 0 = mode row, 1 = game row
@@ -36,7 +36,19 @@ boolean ready() {
   return true;
 }
 
+// Book Reader (game 4) only needs Player 1's sensor; the games need every active player's.
+boolean readyFor(int sel) {
+  return sel == 3 ? sensors[0].calibrated : ready();
+}
+
 void startGame(int g) {
+  if (g == 4) {             // Book Reader: not a game, handled in book_reader.pde
+    game = 4;
+    startBook();
+    fsrLock = true;
+    fsrHeld = 0;
+    return;
+  }
   game = g;
   for (int i = 0; i < players(); i++) {
     if (g == 1) play[i] = new SnakeG(i);
@@ -62,7 +74,7 @@ void homeControls() {
     }
   }
   if (s.fsr <= 200) fsrLock = false;
-  if (s.fsr > 200 && !fsrLock && focusRow == 1 && ready()) startGame(selected + 1);
+  if (s.fsr > 200 && !fsrLock && focusRow == 1 && readyFor(selected)) startGame(selected + 1);
 }
 
 void gameControls() {
@@ -99,6 +111,7 @@ void draw() {
   scale(sc);
 
   if (game == 0) { homeControls(); drawHome(); }
+  else if (game == 4) { bookFrame(); }
   else { gameControls(); drawGame(); }
 }
 
@@ -177,9 +190,9 @@ void drawHome() {
   pxText(focusRow == 0 ? "TILT L/R = SWITCH   TILT DOWN = GAMES" : "TILT UP = MODE   TILT L/R = PICK   SQUEEZE = PLAY", 60, 250, 16, GREY);
 
   // games
-  for (int i = 0; i < 3; i++) card(60 + i * 440, 300, 400, 420, i);
+  for (int i = 0; i < 4; i++) card(60 + i * 325, 300, 305, 420, i);
 
-  if (!ready()) {
+  if (!readyFor(selected)) {
     pxText("CALIBRATING... HOLD HEAD STILL  (C = RECALIBRATE)", 60, 740, 16, RED);
   } else {
     Sensor s = sensors[0];
@@ -206,16 +219,22 @@ void card(int x, int y, int cw, int ch, int i) {
 
   fill(sel ? RED : PANEL2);
   rect(x + 20, y + 290, cw - 40, 40);
-  pxTextC(sel ? "SQUEEZE TO PLAY" : "SELECT", x + cw / 2, y + 301, 18, sel ? WHITE : GREY);
+  pxTextC(sel ? (i == 3 ? "SQUEEZE TO READ" : "SQUEEZE TO PLAY") : "SELECT", x + cw / 2, y + 301, 18, sel ? WHITE : GREY);
 
-  pxText("BEST", x + 20, y + 354, 14, GREY);
-  pxText("P1 " + best[0][i], x + 20, y + 378, 20, WHITE);
-  pxText("P2 " + best[1][i], x + 200, y + 378, 20, WHITE);
+  if (i < 3) {   // Book Reader has no score
+    pxText("BEST", x + 20, y + 354, 14, GREY);
+    pxText("P1 " + best[0][i], x + 20, y + 378, 20, WHITE);
+    pxText("P2 " + best[1][i], x + 200, y + 378, 20, WHITE);
+  } else {
+    pxText("ACCESSIBILITY", x + 20, y + 354, 14, GREY);
+    pxText("HANDS-FREE READING", x + 20, y + 378, 14, WHITE);
+  }
 }
 
 void icon(int i, int x, int y) {
   pushMatrix();
-  translate(x, y);
+  translate(x, y + 22);
+  scale(0.75);   // icons are drawn on a 380-wide canvas; cards are now 305 wide
   noStroke();
   if (i == 0) {
     for (int k = 0; k < 6; k++) { fill(k % 2 == 0 ? RED : REDD); rect(50 + k * 28, 100, 24, 24); }
@@ -226,10 +245,21 @@ void icon(int i, int x, int y) {
     ellipse(260, 50 + (frameCount / 5) % 50, 22, 22);
     fill(WHITE); rect(150, 140, 100, 12);
     fill(RED); rect(150, 140, 26, 12); rect(224, 140, 26, 12);
-  } else {
+  } else if (i == 2) {
     for (int k = 0; k < 4; k++) { fill(k % 2 == 0 ? RED : WHITE); rect(280, k * 22, 40, 22); }
     for (int k = 0; k < 3; k++) { fill(k % 2 == 0 ? WHITE : RED); rect(280, 110 + k * 22, 40, 22); }
     fill(WHITE); ellipse(100, 85 + sin(frameCount * 0.1) * 14, 24, 24);
+  } else {
+    // open book
+    fill(REDD); rect(96, 32, 188, 112);
+    fill(WHITE); rect(104, 40, 84, 96); rect(192, 40, 84, 96);
+    fill(GREY);
+    for (int k = 0; k < 5; k++) {
+      rect(114, 58 + k * 16, 64, 4);
+      rect(202, 58 + k * 16, k == 4 ? 30 : 64, 4);
+    }
+    fill(RED); rect(186, 36, 8, 104);
+    rect(246, 40, 12, 34);
   }
   popMatrix();
 }

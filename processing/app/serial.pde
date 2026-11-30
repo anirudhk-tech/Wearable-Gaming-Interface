@@ -113,7 +113,7 @@ void serialEvent(Serial p) {
     y_2 = float(values[3]);
     z_2 = float(values[4]);
     
-    if (!calibrated) {
+    if (!calibrated_2) {
       sumSpectra_2 += spectra_2;
       sumY_2 += y_2;
       sumZ_2 += z_2;
